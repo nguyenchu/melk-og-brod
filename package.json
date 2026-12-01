@@ -56,5 +56,10 @@
     "typescript": "~5.9.2",
     "vitest": "^4.1.6"
   },
-  "private": true
+  "private": true,
+  "overrides": {
+    "@expo/metro-config": {
+      "postcss": "^8.5.34"
+    }
+  }
 }
