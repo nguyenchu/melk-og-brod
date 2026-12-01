@@ -16,4 +16,13 @@ module.exports = defineConfig([
       'react-hooks/preserve-manual-memoization': 'warn',
     },
   },
+  {
+    // kassal-sync er en egen pakke med egne avhengigheter (scripts/kassal-sync/package.json)
+    // som ikke installeres i CI-lintingen. Fra Expo SDK 58 kommer ikke dotenv lenger
+    // inn i rotens node_modules via expo.
+    files: ['scripts/kassal-sync/**'],
+    rules: {
+      'import/no-unresolved': ['error', { ignore: ['^dotenv$'] }],
+    },
+  },
 ]);
