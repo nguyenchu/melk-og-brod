@@ -1,4 +1,4 @@
-import { DefaultTheme, ThemeProvider } from '@react-navigation/native';
+import { DefaultTheme, ThemeProvider } from 'expo-router/react-navigation';
 import { Stack, useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import React, { useEffect } from 'react';
@@ -42,7 +42,7 @@ export default function RootLayout() {
     import('expo-notifications').then((notifications) => {
       if (cancelled) return;
       const open = (response: ReturnType<typeof notifications.getLastNotificationResponse>) => {
-        if (response?.notification.request.content.data.kind !== 'super-deals') return;
+        if (response?.notification.request.content.data?.kind !== 'super-deals') return;
         notifications.clearLastNotificationResponse();
         router.navigate({ pathname: '/deals', params: { superDeals: '1' } });
       };
