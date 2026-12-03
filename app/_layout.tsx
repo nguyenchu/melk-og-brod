@@ -1,5 +1,6 @@
 import { DefaultTheme, ThemeProvider } from '@react-navigation/native';
 import { Stack, useRouter } from 'expo-router';
+import Head from 'expo-router/head';
 import { StatusBar } from 'expo-status-bar';
 import React, { useEffect } from 'react';
 import { supportsSuperDealPush } from '@/lib/super-deal-notifications';
@@ -61,6 +62,9 @@ export default function RootLayout() {
       {/* Skjermene har faste lyse farger, så appen er bare lys – også når
           systemet står i mørk modus (ellers blandes mørk navigasjon med lyse skjermer). */}
       <ThemeProvider value={DefaultTheme}>
+        <Head>
+          <title>Matkupp</title>
+        </Head>
         <Stack>
           <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
           <Stack.Screen
