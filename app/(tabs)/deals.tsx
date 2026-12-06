@@ -1,4 +1,4 @@
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { Link, useLocalSearchParams, useRouter } from 'expo-router';
 import { selectSuperDeals } from '@/lib/super-deals';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Ionicons } from '@expo/vector-icons';
@@ -359,6 +359,7 @@ export default function DealsScreen() {
                     })}
                   </View>
                 ) : null}
+                <WeeklyFlyerLink chain={followedOptions.length === 1 ? followedOptions[0] : selectedChain} />
               </>
             )}
           </View>
@@ -377,6 +378,26 @@ export default function DealsScreen() {
         />
       )}
     </>
+  );
+}
+
+const WEEKLY_FLYER_URLS: Readonly<Partial<Record<string, `https://${string}`>>> = {
+  Extra: 'https://www.coop.no/extra/tilbud',
+  REMA: 'https://www.rema.no/kampanjer/',
+  KIWI: 'https://kiwi.no/',
+};
+
+function WeeklyFlyerLink({ chain }: { chain: ChainOption }) {
+  const url = WEEKLY_FLYER_URLS[chain.id];
+  if (!url) return null;
+
+  return (
+    <Link href={url} target="_blank" rel="noopener noreferrer" asChild>
+      <Pressable style={styles.flyerLink} accessibilityRole="link" accessibilityLabel={`Se kundeavis for ${chain.label}`}>
+        <Text style={styles.flyerLinkText}>Se kundeavis</Text>
+        <Ionicons name="open-outline" size={14} color="#A60808" />
+      </Pressable>
+    </Link>
   );
 }
 
@@ -404,22 +425,25 @@ function ChainSheet({
         {firstOther ? (
           <Text style={styles.chainSheetSection}>Andre kjeder med tilbud nå</Text>
         ) : null}
-        <Pressable
-          onPress={() => toggleFollowedChain(option.id).catch(() => {})}
-          style={styles.chainSheetRow}
-          accessibilityRole="checkbox"
-          accessibilityState={{ checked: on }}
-        >
-          <Ionicons
-            name={on ? 'checkbox' : 'square-outline'}
-            size={22}
-            color={on ? '#E10A0A' : '#aaa'}
-          />
-          <Text style={styles.chainSheetLabel}>{option.label}</Text>
-          <Text style={styles.chainSheetMeta}>
-            {option.count === 0 ? 'Ingen tilbud nå' : `${option.count} tilbud`}
-          </Text>
-        </Pressable>
+        <View style={styles.chainSheetRow}>
+          <Pressable
+            onPress={() => toggleFollowedChain(option.id).catch(() => {})}
+            style={styles.chainSheetToggle}
+            accessibilityRole="checkbox"
+            accessibilityState={{ checked: on }}
+          >
+            <Ionicons
+              name={on ? 'checkbox' : 'square-outline'}
+              size={22}
+              color={on ? '#E10A0A' : '#aaa'}
+            />
+            <Text style={styles.chainSheetLabel}>{option.label}</Text>
+            <Text style={styles.chainSheetMeta}>
+              {option.count === 0 ? 'Ingen tilbud nå' : `${option.count} tilbud`}
+            </Text>
+          </Pressable>
+          <WeeklyFlyerLink chain={option} />
+        </View>
       </View>
     );
   };
@@ -961,10 +985,13 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
-    paddingVertical: 11,
+    minHeight: 44,
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: '#eee',
   },
+  chainSheetToggle: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 11 },
+  flyerLink: { alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 5, minHeight: 44 },
+  flyerLinkText: { color: '#A60808', fontSize: 13, fontWeight: '600' },
   chainSheetLabel: { flex: 1, fontSize: 15, color: '#222' },
   chainSheetMeta: { fontSize: 12, color: '#999' },
   chainSheetDone: {
