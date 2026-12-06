@@ -26,7 +26,10 @@ const OUT_DIR = process.env.OUT_DIR ?? './out'; // hvor products.json skrives
 const DRY_RUN = process.env.DRY_RUN === '1' || process.env.DRY_RUN === 'true';
 
 const MAX_TERMS = Number(process.env.MAX_TERMS ?? 0); // 0 = alle søkeord (sett lavt for rask testkjøring)
-const PAGES_PER_TERM = Number(process.env.PAGES_PER_TERM ?? 1);
+// Kassal gir maks 100 treff per side. Med bare side 1 traff de fleste søkeordene
+// taket, og bare ~1660 varer kom med etter at Tjek-kilden forsvant. Løkka stopper
+// av seg selv når en side gir under PAGE_SIZE treff.
+const PAGES_PER_TERM = Number(process.env.PAGES_PER_TERM || 3);
 const PAGE_SIZE = Number(process.env.PAGE_SIZE ?? 100);
 const RATE_MS = Number(process.env.RATE_MS ?? 1100); // hold oss under 60/min
 const WINDOW_DAYS = Number(process.env.WINDOW_DAYS ?? 90); // vindu for normalpris (median)
