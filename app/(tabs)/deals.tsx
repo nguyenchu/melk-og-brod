@@ -364,7 +364,7 @@ export default function DealsScreen() {
             )}
           </View>
         }
-        ListEmptyComponent={!error ? <Text style={styles.empty}>{showSuperDeals ? 'Ingen aktive kjempetilbud akkurat nå.' : listEmptyMessage}</Text> : null}
+        ListEmptyComponent={!error ? <Text style={styles.empty}>{showSuperDeals ? 'Ingen aktive kjempetilbud akkurat nå.' : listEmptyMessage}</Text> : undefined}
         renderItem={renderItem}
       />
       {selectedDeal && (
