@@ -89,6 +89,9 @@ export function PriceHistoryModal({ deal, onClose }: { deal: MenyProduct; onClos
                     {i === 0 ? '🏆 ' : ''}
                     {s.chain ?? 'Ukjent butikk'}
                   </Text>
+                  {s.seen_at ? (
+                    <Text style={styles.storeSeen}>sett {formatSeenDate(s.seen_at)}</Text>
+                  ) : null}
                   {s.drop_pct != null ? (
                     <Text style={styles.storeDrop}>−{s.drop_pct.toFixed(0)}%</Text>
                   ) : null}
@@ -353,6 +356,7 @@ const styles = StyleSheet.create({
   storeBlock: { marginTop: 16, gap: 2 },
   storeBlockTitle: { fontSize: 13, fontWeight: '700', color: '#444', marginBottom: 4 },
   storeDrop: { fontSize: 12, fontWeight: '700', color: '#A85C00' },
+  storeSeen: { fontSize: 11, color: '#999' },
   storeName: { flex: 1, fontSize: 14, color: '#222' },
   storePrice: { fontSize: 14, fontWeight: '600', color: '#333', minWidth: 64, textAlign: 'right' },
   storePriceBest: { color: '#0B6B3A', fontWeight: '800' },
@@ -374,3 +378,10 @@ const styles = StyleSheet.create({
   },
   vendorLinkText: { fontSize: 13, color: '#005B99', fontWeight: '600' },
 });
+
+// «3. des.» – dagen en innskannet pris (Open Prices) ble registrert.
+function formatSeenDate(date: string) {
+  const d = new Date(`${date}T12:00:00`);
+  if (Number.isNaN(d.getTime())) return date;
+  return d.toLocaleDateString('nb-NO', { day: 'numeric', month: 'short' });
+}

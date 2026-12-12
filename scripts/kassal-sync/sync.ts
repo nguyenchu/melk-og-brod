@@ -21,6 +21,7 @@ import { measureFromMetadata, type PriceMeasure } from '../../lib/price-measure.
 import { searchProducts, type KassalPricePoint, type KassalSearchProduct } from './kassal.js';
 import { SEED_TERMS } from './seeds.js';
 import { compactHistory } from './history.js';
+import { fetchNorwegianPrices, latestPerChain, type OpenPrice } from './openprices.js';
 
 const OUT_DIR = process.env.OUT_DIR ?? './out'; // hvor products.json skrives
 const DRY_RUN = process.env.DRY_RUN === '1' || process.env.DRY_RUN === 'true';
@@ -39,6 +40,12 @@ const MAX_DROP_PCT = Number(process.env.MAX_DROP_PCT ?? 85); // kutt urealistisk
 // Kassal har sluttet å oppdatere kjeden (Coop/KIWI/REMA = frosset på ~2023-priser).
 // Kassal har innimellom hull på opptil ~9 dager, derav 10.
 const MAX_PRICE_AGE_DAYS = Number(process.env.MAX_PRICE_AGE_DAYS ?? 10);
+// Open Food Facts Prices: tilleggskilde for kjeder Kassal ikke har ferske
+// priser for. Prisene er spredte innskanninger, så vinduet er lengre enn
+// Kassals, men et tilbud eldre enn OPEN_PRICES_OFFER_DAYS regnes som utgått.
+const OPEN_PRICES = process.env.OPEN_PRICES !== '0';
+const OPEN_PRICES_DAYS = Number(process.env.OPEN_PRICES_DAYS ?? 30);
+const OPEN_PRICES_OFFER_DAYS = Number(process.env.OPEN_PRICES_OFFER_DAYS ?? 7);
 const HISTORY_KEEP = 20; // maks antall dager med historikk vi lagrer (holder JSON-fila liten)
 
 // Kjeder vi IKKE tar med – vi viser kun rene fysiske MATBUTIKK-kjeder.
@@ -68,6 +75,7 @@ type StoreOffer = {
   price_measure?: PriceMeasure | null;
   unit_price?: number | null;
   drop_pct: number | null; // prisfall mot egen median
+  seen_at?: string | null; // satt for Open Prices: dagen prisen ble registrert
 };
 
 // Det slanke butikk-tilbudet som faktisk lagres i products.json (det appen rendrer).
@@ -79,6 +87,7 @@ type OutOffer = {
   drop_pct: number | null;
   price_measure?: PriceMeasure | null;
   unit_price?: number | null;
+  seen_at?: string | null;
 };
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -126,7 +135,15 @@ function newestPriceMs(rows: KassalPricePoint[] | undefined): number | null {
   return newest;
 }
 
-function bestProductMeta(rows: KassalSearchProduct[]) {
+function bestProductMeta(rows: KassalSearchProduct[], extra: OpenPrice[]) {
+  if (rows.length === 0) {
+    return {
+      name: extra.find((p) => p.name)?.name ?? '',
+      brand: extra.find((p) => p.brand)?.brand ?? null,
+      image_url: extra.find((p) => p.image_url)?.image_url ?? null,
+      category: null,
+    };
+  }
   const withImage = rows.find((r) => r.image) ?? rows[0];
   const name =
     rows
@@ -160,6 +177,7 @@ type Row = {
   price_history: { date: string; price: number }[] | null;
   price_measure?: PriceMeasure | null;
   unit_price?: number | null;
+  seen_at?: string | null; // Open Prices: dagen overskriftsprisen ble registrert
   computed_at: string;
   cheapest_price: number; // billigste nåpris på tvers av kjeder
   cheapest_chain: string | null;
@@ -168,11 +186,11 @@ type Row = {
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
 
-function buildRow(ean: string, rows: KassalSearchProduct[]): Row | null {
+function buildRow(ean: string, rows: KassalSearchProduct[], extra: OpenPrice[] = []): Row | null {
   const sinceMs = Date.now() - WINDOW_DAYS * 86_400_000;
 
   // Ett tilbud per kjede – behold den billigste raden per butikk-kode.
-  const byStore = new Map<string, { offer: StoreOffer; row: KassalSearchProduct }>();
+  const byStore = new Map<string, { offer: StoreOffer; row: KassalSearchProduct | null }>();
 
   for (const r of rows) {
     const price = num(r.current_price);
@@ -219,6 +237,39 @@ function buildRow(ean: string, rows: KassalSearchProduct[]): Row | null {
     });
   }
 
+  // Open Prices fyller bare inn kjeder Kassal ikke har en fersk pris for.
+  const kassalChains = new Set(
+    [...byStore.values()].map((e) => e.offer.chain?.toLowerCase()).filter(Boolean),
+  );
+  const fallbackName = rows.find((r) => r.name)?.name ?? extra.find((p) => p.name)?.name ?? '';
+  for (const p of extra) {
+    if (EXCLUDED_CHAINS.has(p.chain) || kassalChains.has(p.chain.toLowerCase())) continue;
+    let drop: number | null = null;
+    if (p.regular_price != null) {
+      const pct = round2(((p.regular_price - p.price) / p.regular_price) * 100);
+      if (pct > 0 && pct < MAX_DROP_PCT) drop = pct;
+    }
+    byStore.set(`op:${p.chain}`, {
+      offer: {
+        chain: p.chain,
+        code: null,
+        price: p.price,
+        price_measure: measureFromMetadata({
+          name: fallbackName,
+          ean,
+          weight: p.weight,
+          weight_unit: p.weight_unit,
+        }),
+        unit_price: null,
+        url: null,
+        median: drop != null ? p.regular_price : null,
+        drop_pct: drop,
+        seen_at: p.date,
+      },
+      row: null,
+    });
+  }
+
   const entries = [...byStore.values()];
   if (entries.length === 0) return null;
 
@@ -235,8 +286,9 @@ function buildRow(ean: string, rows: KassalSearchProduct[]): Row | null {
   const current_price = headline.offer.price;
   if (current_price < 0.5 || current_price > 10_000) return null;
 
-  const meta = bestProductMeta(rows);
-  const history = compactHistory(historyPoints(headline.row.price_history, sinceMs), HISTORY_KEEP);
+  const meta = bestProductMeta(rows, extra);
+  if (!meta.name) return null;
+  const history = compactHistory(historyPoints(headline.row?.price_history, sinceMs), HISTORY_KEEP);
 
   return {
     ean,
@@ -248,6 +300,7 @@ function buildRow(ean: string, rows: KassalSearchProduct[]): Row | null {
     current_price: round2(current_price),
     price_measure: headline.offer.price_measure,
     unit_price: headline.offer.unit_price,
+    ...(headline.offer.seen_at ? { seen_at: headline.offer.seen_at } : {}),
     median_30d: headline.offer.median,
     original_price: null,
     price_source: headline.offer.drop_pct != null ? 'median' : null,
@@ -260,6 +313,7 @@ function buildRow(ean: string, rows: KassalSearchProduct[]): Row | null {
       price_measure: o.price_measure,
       unit_price: o.unit_price,
       drop_pct: o.drop_pct,
+      ...(o.seen_at ? { seen_at: o.seen_at } : {}),
     })),
     // Alle varer får historikk, men komprimert (se compactHistory) så fila holdes
     // liten nok til at appen kan cache den (AsyncStorage/localStorage ~5–6 MB).
@@ -300,6 +354,29 @@ async function collectRowsByEan(): Promise<Map<string, KassalSearchProduct[]>> {
   return byEan;
 }
 
+async function collectOpenPrices(): Promise<Map<string, OpenPrice[]>> {
+  if (!OPEN_PRICES) return new Map();
+  const since = new Date(Date.now() - OPEN_PRICES_DAYS * 86_400_000).toISOString().slice(0, 10);
+  try {
+    const prices = await fetchNorwegianPrices(since);
+    const byEan = latestPerChain(prices, Date.now(), OPEN_PRICES_OFFER_DAYS);
+    const perChain = new Map<string, number>();
+    for (const list of byEan.values())
+      for (const p of list) perChain.set(p.chain, (perChain.get(p.chain) ?? 0) + 1);
+    console.log(
+      `[sync] Open Prices siden ${since}: ${prices.length} priser, ${byEan.size} EAN (${[...perChain]
+        .sort((a, b) => b[1] - a[1])
+        .map(([c, n]) => `${c} ${n}`)
+        .join(', ')})`,
+    );
+    return byEan;
+  } catch (e) {
+    // Open Prices er en tilleggskilde: feiler den, kjører vi videre med Kassal alene.
+    console.error(`[sync] Open Prices feilet, fortsetter uten: ${(e as Error).message}`);
+    return new Map();
+  }
+}
+
 function writeOutput(rows: Row[]) {
   const dir = resolve(OUT_DIR);
   mkdirSync(dir, { recursive: true });
@@ -323,6 +400,8 @@ async function main() {
     process.exit(1);
   }
   const byEan = await collectRowsByEan();
+  const openByEan = await collectOpenPrices();
+  for (const ean of openByEan.keys()) if (!byEan.has(ean)) byEan.set(ean, []);
 
   // Diagnose (DEBUG_EANS=ean1,ean2): skriv ut det Kassal faktisk sender for
   // enkeltvarer – nyttig når en vare vises hos en kjede som ikke fører den.
@@ -359,7 +438,7 @@ async function main() {
         );
       }
     }
-    const row = buildRow(ean, group);
+    const row = buildRow(ean, group, openByEan.get(ean));
     if (!row) continue;
     rows.push(row);
     if (row.drop_pct != null) deals++;
@@ -388,7 +467,14 @@ async function main() {
     );
   }
 
-  console.log(`[sync] totalt ${rows.length} rader (Kassal)`);
+  const byChain = new Map<string, number>();
+  for (const r of rows) if (r.chain) byChain.set(r.chain, (byChain.get(r.chain) ?? 0) + 1);
+  console.log(
+    `[sync] totalt ${rows.length} rader (Kassal + Open Prices), overskrift per kjede: ${[...byChain]
+      .sort((a, b) => b[1] - a[1])
+      .map(([c, n]) => `${c} ${n}`)
+      .join(', ')}`,
+  );
 
   if (DRY_RUN) {
     console.log('[sync] DRY_RUN – hopper over filskriving');
