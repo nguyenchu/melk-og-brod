@@ -13,6 +13,11 @@ import {
 } from '@/lib/super-deal-notifications';
 
 import { prepareWebPush } from '@/lib/super-deal-web-push';
+import {
+  OPEN_PRICES_ATTRIBUTION,
+  OPEN_PRICES_LICENSE_URL,
+  OPEN_PRICES_SOURCE_URL,
+} from '@/lib/open-prices';
 
 const PRIVACY_URL = 'https://nguyenchu.com/privacy/';
 const ONBOARDING_KEY = 'onboarding.v1.completed';
@@ -81,7 +86,26 @@ export default function SettingsScreen() {
     <ScrollView style={styles.container} contentContainerStyle={styles.content}>
       <Section title="Om appen">
         <Row label="Versjon" value={`${version} (${buildNumber})`} />
-        <Row label="Datakilde" value="Kassal.app (alle kjeder)" />
+        <Row label="Datakilde" value="Kassal.app og Open Food Facts Prices" />
+      </Section>
+
+      <Section title="Kilder og lisens">
+        <ActionRow
+          icon="pricetags-outline"
+          label="Open Food Facts Prices"
+          onPress={() => WebBrowser.openBrowserAsync(OPEN_PRICES_SOURCE_URL).catch(() => {})}
+          chevron
+        />
+        <ActionRow
+          icon="document-text-outline"
+          label="Open Database License (ODbL)"
+          onPress={() => WebBrowser.openBrowserAsync(OPEN_PRICES_LICENSE_URL).catch(() => {})}
+          chevron
+        />
+        <Hint>
+          {OPEN_PRICES_ATTRIBUTION} Prisene er registrert av frivillige og merket «sett» med dato
+          i appen. Øvrige priser kommer fra Kassal.app.
+        </Hint>
       </Section>
 
       {(supportsSuperDealPush || webPush) && (

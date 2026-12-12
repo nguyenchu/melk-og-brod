@@ -40,7 +40,7 @@ import {
 } from '@/lib/deals';
 import { toggleFavorite, useFavorites } from '@/lib/favorites';
 import { toggleFollowedChain, useFollowedChains } from '@/lib/followed-chains';
-import { getCachedCatalog, hasDataConfig, refreshCatalog } from '@/lib/catalog';
+import { getCachedCatalog, getCatalogComputedAt, hasDataConfig, refreshCatalog } from '@/lib/catalog';
 import { pricePresentation } from '@/lib/pricing';
 import type { MenyProduct } from '@/lib/types';
 
@@ -221,7 +221,9 @@ export default function DealsScreen() {
     load();
   }, [load]);
 
-  const latestComputedAt = deals?.[0]?.computed_at ?? null;
+  // Tidspunktet for Kassal-katalogen, ikke for øverste vare: den kan komme fra
+  // Open Prices-fila, som har sitt eget tidspunkt og ikke viser om katalogen er gammel.
+  const latestComputedAt = getCatalogComputedAt() ?? deals?.[0]?.computed_at ?? null;
   const catalogStale = latestComputedAt ? isCatalogStale(latestComputedAt) : false;
 
   async function onRefresh() {

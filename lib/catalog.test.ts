@@ -15,7 +15,11 @@ const CACHE_KEY = 'catalog.v5';
 const HOUR = 60 * 60 * 1000;
 const freshProduct = { name: 'Lettmelk', price_measure: null };
 const cachedProduct = { name: 'Grovbrød', price_measure: null };
+// fetchMock er katalogen; openFetch er Open Prices-fila ved siden av, som har
+// egne tester nederst. Som standard finnes den ikke (404).
 const fetchMock = vi.fn();
+const openFetch = vi.fn();
+const OPEN_KEY = 'open-prices.v1';
 
 function catalogResponse(products: unknown, etag = 'W/"v2"') {
   const payload = { computed_at: '2026-10-31T06:00:00Z', count: 1, products };
@@ -47,7 +51,11 @@ beforeEach(() => {
   getItem.mockImplementation(async (key: string) => storage.get(key) ?? null);
   fetchMock.mockReset();
   fetchMock.mockImplementation(async () => catalogResponse([freshProduct]));
-  vi.stubGlobal('fetch', fetchMock);
+  openFetch.mockReset();
+  openFetch.mockImplementation(async () => new Response('nei', { status: 404 }));
+  vi.stubGlobal('fetch', (url: string, init?: RequestInit) =>
+    String(url).includes('open-prices.json') ? openFetch(url, init) : fetchMock(url, init),
+  );
 });
 
 it.each([
@@ -185,5 +193,55 @@ it('leser lagringen bare én gang når flere spør samtidig ved oppstart', async
   const { getCachedCatalog, getCatalog, refreshCatalog } = await import('./catalog');
 
   await Promise.all([getCachedCatalog(), getCatalog(), refreshCatalog()]);
-  expect(getItem).toHaveBeenCalledTimes(1);
+  expect(getItem.mock.calls.filter(([key]) => key === CACHE_KEY)).toHaveLength(1);
+  expect(getItem.mock.calls.filter(([key]) => key === OPEN_KEY)).toHaveLength(1);
+});
+
+function openPricesFile(products: unknown[]) {
+  return {
+    license: 'ODbL-1.0',
+    source: 'https://prices.openfoodfacts.org',
+    attribution: 'x',
+    computed_at: '2026-12-12T02:00:00Z',
+    since: '2026-11-12',
+    products,
+  };
+}
+
+const remaOnly = {
+  ean: '7038010000058',
+  name: 'Kokt skinke',
+  brand: null,
+  image_url: null,
+  price_measure: null,
+  offers: [{ chain: 'REMA 1000', price: 29.9, regular_price: null, drop_pct: null, seen_at: '2026-12-10' }],
+};
+
+it('fletter inn varer fra Open Prices-fila', async () => {
+  openFetch.mockImplementation(async () => new Response(JSON.stringify(openPricesFile([remaOnly]))));
+  const { getCatalog } = await import('./catalog');
+
+  const products = await getCatalog();
+  expect(products).toHaveLength(2);
+  expect(products[1]).toMatchObject({ ean: remaOnly.ean, chain: 'REMA 1000', seen_at: '2026-12-10' });
+  expect(JSON.parse(storage.get(OPEN_KEY)!).payload.products).toHaveLength(1);
+});
+
+it('virker uten Open Prices-fila og prøver ikke på nytt for hvert kall', async () => {
+  const { getCatalog } = await import('./catalog');
+
+  await expect(getCatalog()).resolves.toEqual([freshProduct]);
+  await expect(getCatalog()).resolves.toEqual([freshProduct]);
+  expect(openFetch).toHaveBeenCalledTimes(1);
+});
+
+it('bruker lagret Open Prices-fil når nettet feiler', async () => {
+  storeCatalog();
+  storage.set(OPEN_KEY, JSON.stringify({ fetched_at: Date.now() - 7 * HOUR, payload: openPricesFile([remaOnly]) }));
+  openFetch.mockRejectedValue(new Error('offline'));
+  fetchMock.mockImplementation(async () => notModified());
+  const { refreshCatalog } = await import('./catalog');
+
+  const products = await refreshCatalog();
+  expect(products.map((p) => p.name)).toEqual(['Grovbrød', 'Kokt skinke']);
 });

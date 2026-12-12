@@ -21,6 +21,7 @@ import { measureFromMetadata, type PriceMeasure } from '../../lib/price-measure.
 import { searchProducts, type KassalPricePoint, type KassalSearchProduct } from './kassal.js';
 import { SEED_TERMS } from './seeds.js';
 import { compactHistory } from './history.js';
+import { buildOpenPricesFile, fetchNorwegianPrices } from './openprices.js';
 
 const OUT_DIR = process.env.OUT_DIR ?? './out'; // hvor products.json skrives
 const DRY_RUN = process.env.DRY_RUN === '1' || process.env.DRY_RUN === 'true';
@@ -39,6 +40,13 @@ const MAX_DROP_PCT = Number(process.env.MAX_DROP_PCT ?? 85); // kutt urealistisk
 // Kassal har sluttet å oppdatere kjeden (Coop/KIWI/REMA = frosset på ~2023-priser).
 // Kassal har innimellom hull på opptil ~9 dager, derav 10.
 const MAX_PRICE_AGE_DAYS = Number(process.env.MAX_PRICE_AGE_DAYS ?? 10);
+// Open Food Facts Prices: tilleggskilde for kjeder Kassal ikke har ferske
+// priser for. Lisensen (ODbL) krever at data vi lager ut fra den deles under
+// samme lisens, så den skrives til en EGEN fil (open-prices.json) og blandes
+// aldri med Kassal-dataene her. Appen fletter de to filene på enheten.
+const OPEN_PRICES = process.env.OPEN_PRICES !== '0';
+const OPEN_PRICES_DAYS = Number(process.env.OPEN_PRICES_DAYS ?? 30);
+const OPEN_PRICES_OFFER_DAYS = Number(process.env.OPEN_PRICES_OFFER_DAYS ?? 7);
 const HISTORY_KEEP = 20; // maks antall dager med historikk vi lagrer (holder JSON-fila liten)
 
 // Kjeder vi IKKE tar med – vi viser kun rene fysiske MATBUTIKK-kjeder.
@@ -300,6 +308,38 @@ async function collectRowsByEan(): Promise<Map<string, KassalSearchProduct[]>> {
   return byEan;
 }
 
+async function writeOpenPrices() {
+  if (!OPEN_PRICES) return;
+  const since = new Date(Date.now() - OPEN_PRICES_DAYS * 86_400_000).toISOString().slice(0, 10);
+  try {
+    const prices = await fetchNorwegianPrices(since);
+    const file = buildOpenPricesFile(prices, {
+      now: Date.now(),
+      since,
+      offerMaxAgeDays: OPEN_PRICES_OFFER_DAYS,
+      maxDropPct: MAX_DROP_PCT,
+    });
+    const perChain = new Map<string, number>();
+    for (const p of file.products)
+      for (const o of p.offers) perChain.set(o.chain, (perChain.get(o.chain) ?? 0) + 1);
+    console.log(
+      `[sync] Open Prices siden ${since}: ${prices.length} priser, ${file.products.length} varer (${[...perChain]
+        .sort((a, b) => b[1] - a[1])
+        .map(([c, n]) => `${c} ${n}`)
+        .join(', ')})`,
+    );
+    if (DRY_RUN) return;
+    const dir = resolve(OUT_DIR);
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(resolve(dir, 'open-prices.json'), JSON.stringify(file));
+    console.log(`[sync] skrev ${file.products.length} varer til ${resolve(dir, 'open-prices.json')}`);
+  } catch (e) {
+    // Open Prices er en tilleggskilde: feiler den, publiseres Kassal-katalogen
+    // som vanlig, og appen beholder forrige open-prices.json.
+    console.error(`[sync] Open Prices feilet, hopper over: ${(e as Error).message}`);
+  }
+}
+
 function writeOutput(rows: Row[]) {
   const dir = resolve(OUT_DIR);
   mkdirSync(dir, { recursive: true });
@@ -389,6 +429,8 @@ async function main() {
   }
 
   console.log(`[sync] totalt ${rows.length} rader (Kassal)`);
+
+  await writeOpenPrices();
 
   if (DRY_RUN) {
     console.log('[sync] DRY_RUN – hopper over filskriving');

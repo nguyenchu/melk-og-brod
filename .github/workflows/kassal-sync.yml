@@ -79,6 +79,12 @@ jobs:
           ssh-keyscan -H "$DEPLOY_HOST" >> ~/.ssh/known_hosts
           rsync -avz scripts/kassal-sync/out/products.json \
             "$DEPLOY_USER@$DEPLOY_HOST:$DEPLOY_PATH/products.json"
+          # Open Prices (ODbL) ligger i en egen fil. Mangler den (Open Prices
+          # var nede), beholdes forrige utgave på serveren.
+          if [ -f scripts/kassal-sync/out/open-prices.json ]; then
+            rsync -avz scripts/kassal-sync/out/open-prices.json \
+              "$DEPLOY_USER@$DEPLOY_HOST:$DEPLOY_PATH/open-prices.json"
+          fi
 
       - name: Send eventuelt kjempetilbud
         if: vars.MATKUPP_PUSH_ENABLED == 'true'
