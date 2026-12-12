@@ -3,6 +3,15 @@
 // prislapper og kvitteringer, så de er spredte, men dekker kjeder Kassal ikke
 // lenger oppdaterer (REMA, Coop, KIWI).
 
+import { measureFromMetadata } from '../../lib/price-measure.js';
+import {
+  OPEN_PRICES_ATTRIBUTION,
+  OPEN_PRICES_LICENSE,
+  OPEN_PRICES_SOURCE_URL,
+  type OpenPricesFile,
+  type OpenPricesProduct,
+} from '../../lib/open-prices.js';
+
 const BASE = 'https://prices.openfoodfacts.org/api/v1';
 const PAGE_SIZE = 100;
 const MAX_PAGES = Number(process.env.OPEN_PRICES_MAX_PAGES ?? 100);
@@ -173,4 +182,57 @@ export function latestPerChain(
     else byEan.set(p.ean, [p]);
   }
   return byEan;
+}
+
+/**
+ * Lager innholdet i open-prices.json: én vare per EAN med siste pris per kjede.
+ * Fila bygger bare på Open Prices-data og publiseres under ODbL.
+ */
+export function buildOpenPricesFile(
+  prices: OpenPrice[],
+  opts: { now: number; since: string; offerMaxAgeDays: number; maxDropPct: number },
+): OpenPricesFile {
+  const round2 = (n: number) => Math.round(n * 100) / 100;
+  const products: OpenPricesProduct[] = [];
+  for (const [ean, list] of latestPerChain(prices, opts.now, opts.offerMaxAgeDays)) {
+    const name = list.find((p) => p.name)?.name;
+    if (!name) continue; // uten navn kan appen ikke vise varen
+    const sample = list.find((p) => p.weight != null) ?? list[0];
+    products.push({
+      ean,
+      name,
+      brand: list.find((p) => p.brand)?.brand ?? null,
+      image_url: list.find((p) => p.image_url)?.image_url ?? null,
+      price_measure: measureFromMetadata({
+        name,
+        ean,
+        weight: sample.weight,
+        weight_unit: sample.weight_unit,
+      }),
+      offers: list
+        .map((p) => {
+          let drop: number | null = null;
+          if (p.regular_price != null) {
+            const pct = round2(((p.regular_price - p.price) / p.regular_price) * 100);
+            if (pct > 0 && pct < opts.maxDropPct) drop = pct;
+          }
+          return {
+            chain: p.chain,
+            price: p.price,
+            regular_price: drop != null ? p.regular_price : null,
+            drop_pct: drop,
+            seen_at: p.date,
+          };
+        })
+        .sort((a, b) => a.price - b.price),
+    });
+  }
+  return {
+    license: OPEN_PRICES_LICENSE,
+    source: OPEN_PRICES_SOURCE_URL,
+    attribution: OPEN_PRICES_ATTRIBUTION,
+    computed_at: new Date(opts.now).toISOString(),
+    since: opts.since,
+    products,
+  };
 }

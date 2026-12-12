@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { chainForLocation, latestPerChain, toOpenPrice, type OpenPrice } from './openprices';
+import {
+  buildOpenPricesFile,
+  chainForLocation,
+  latestPerChain,
+  toOpenPrice,
+  type OpenPrice,
+} from './openprices.js';
 
 describe('chainForLocation', () => {
   it('bruker OSM-merket og appens kjedenavn', () => {
@@ -79,5 +85,49 @@ describe('latestPerChain', () => {
   it('beholder et ferskt tilbud', () => {
     const out = latestPerChain([p({ date: '2026-12-09', price: 20, regular_price: 30 })], now, 7);
     expect(out.get('7050122120929')![0]).toMatchObject({ price: 20, regular_price: 30 });
+  });
+});
+
+describe('buildOpenPricesFile', () => {
+  const now = new Date('2026-12-12T12:00:00Z').getTime();
+  const base: OpenPrice = {
+    ean: '7050122120929',
+    chain: 'REMA 1000',
+    price: 20,
+    regular_price: 30,
+    date: '2026-12-10',
+    name: 'Tortilla',
+    brand: 'Maarud',
+    image_url: null,
+    weight: 140,
+    weight_unit: 'g',
+  };
+
+  it('merker fila med ODbL og regner ut prisfall', () => {
+    const file = buildOpenPricesFile([base, { ...base, chain: 'KIWI', regular_price: null, price: 25 }], {
+      now,
+      since: '2026-11-12',
+      offerMaxAgeDays: 7,
+      maxDropPct: 85,
+    });
+    expect(file.license).toBe('ODbL-1.0');
+    expect(file.source).toBe('https://prices.openfoodfacts.org');
+    expect(file.products).toHaveLength(1);
+    const [p] = file.products;
+    expect(p.price_measure).toMatchObject({ amount: 0.14, unit: 'kg' });
+    expect(p.offers).toEqual([
+      { chain: 'REMA 1000', price: 20, regular_price: 30, drop_pct: 33.33, seen_at: '2026-12-10' },
+      { chain: 'KIWI', price: 25, regular_price: null, drop_pct: null, seen_at: '2026-12-10' },
+    ]);
+  });
+
+  it('dropper varer uten navn', () => {
+    const file = buildOpenPricesFile([{ ...base, name: null }], {
+      now,
+      since: '2026-11-12',
+      offerMaxAgeDays: 7,
+      maxDropPct: 85,
+    });
+    expect(file.products).toHaveLength(0);
   });
 });

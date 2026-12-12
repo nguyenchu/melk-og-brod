@@ -5,6 +5,7 @@ import { openBrowserAsync } from 'expo-web-browser';
 import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Line, Path, Svg, Circle as SvgCircle, Text as SvgText } from 'react-native-svg';
 import { pricePresentation } from '@/lib/pricing';
+import { OPEN_PRICES_SOURCE_URL } from '@/lib/open-prices';
 import type { MenyProduct, PricePoint } from '@/lib/types';
 
 export function PriceHistoryModal({ deal, onClose }: { deal: MenyProduct; onClose: () => void }) {
@@ -108,6 +109,16 @@ export function PriceHistoryModal({ deal, onClose }: { deal: MenyProduct; onClos
                   </Text>
                 </View>
               ))}
+              {stores.some((s) => s.seen_at) ? (
+                <Pressable
+                  onPress={() => openBrowserAsync(OPEN_PRICES_SOURCE_URL).catch(() => {})}
+                  accessibilityRole="link"
+                >
+                  <Text style={styles.storeSource}>
+                    Priser merket «sett» er fra Open Food Facts Prices (ODbL).
+                  </Text>
+                </Pressable>
+              ) : null}
             </View>
           ) : null}
           {history.length >= 2 ? (
@@ -356,6 +367,7 @@ const styles = StyleSheet.create({
   storeBlock: { marginTop: 16, gap: 2 },
   storeBlockTitle: { fontSize: 13, fontWeight: '700', color: '#444', marginBottom: 4 },
   storeDrop: { fontSize: 12, fontWeight: '700', color: '#A85C00' },
+  storeSource: { fontSize: 11, color: '#999', marginTop: 8, textDecorationLine: 'underline' },
   storeSeen: { fontSize: 11, color: '#999' },
   storeName: { flex: 1, fontSize: 14, color: '#222' },
   storePrice: { fontSize: 14, fontWeight: '600', color: '#333', minWidth: 64, textAlign: 'right' },
