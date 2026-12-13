@@ -214,7 +214,6 @@ export async function createPrice(
       price: input.price,
       price_is_discounted: discounted,
       price_without_discount: discounted ? input.regularPrice : null,
-      price_per: 'UNIT',
       currency: 'NOK',
       date: input.date,
       location_osm_id: input.store.osmId,

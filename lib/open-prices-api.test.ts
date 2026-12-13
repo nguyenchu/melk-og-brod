@@ -155,7 +155,6 @@ describe('createPrice', () => {
       price: 24.9,
       price_is_discounted: false,
       price_without_discount: null,
-      price_per: 'UNIT',
       currency: 'NOK',
       date: '2026-12-13',
       location_osm_id: 999701269,
