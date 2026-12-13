@@ -6,17 +6,21 @@ import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-nati
 import { Line, Path, Svg, Circle as SvgCircle, Text as SvgText } from 'react-native-svg';
 import { pricePresentation } from '@/lib/pricing';
 import { OPEN_PRICES_SOURCE_URL, formatSeenDate } from '@/lib/open-prices';
+import { isValidEan } from '@/lib/open-prices-api';
+import { chainsMissingPrice } from '@/lib/chains';
 import { SubmitPriceModal } from '@/components/submit-price-modal';
 import type { MenyProduct, PricePoint } from '@/lib/types';
 
 export function PriceHistoryModal({ deal, onClose }: { deal: MenyProduct; onClose: () => void }) {
-  const [submitOpen, setSubmitOpen] = useState(false);
+  // null = lukket, '' = åpen uten kjede, ellers kjeden vi ber om pris fra.
+  const [submitChain, setSubmitChain] = useState<string | null>(null);
   const presentation = pricePresentation({ ...deal, price: deal.current_price });
   const measure = deal.price_measure;
   const scale =
     measure?.loose && measure.unit === 'kg' && measure.amount > 0 ? 1 / measure.amount : 1;
   const history = (deal.price_history ?? []).map((p) => ({ ...p, price: p.price * scale }));
   const stores = (deal.stores ?? []).filter((s) => s.price != null);
+  const missingChains = isValidEan(deal.ean) ? chainsMissingPrice(stores) : [];
   const usualPrice =
     deal.median_30d != null && deal.median_30d !== deal.current_price
       ? pricePresentation({
@@ -67,11 +71,7 @@ export function PriceHistoryModal({ deal, onClose }: { deal: MenyProduct; onClos
           {presentation.secondary ? (
             <Text style={styles.unitPrice}>{presentation.secondary}</Text>
           ) : null}
-          {usualPrice ? (
-            <Text style={styles.unitPrice}>
-              Vanligvis {usualPrice}
-            </Text>
-          ) : null}
+          {usualPrice ? <Text style={styles.unitPrice}>Vanligvis {usualPrice}</Text> : null}
           {vendorUrl ? (
             <Pressable
               style={styles.vendorLink}
@@ -123,9 +123,31 @@ export function PriceHistoryModal({ deal, onClose }: { deal: MenyProduct; onClos
               ) : null}
             </View>
           ) : null}
+          {missingChains.length > 0 ? (
+            <View style={styles.missingBlock}>
+              <Text style={styles.missingTitle}>Mangler pris hos {joinNames(missingChains)}</Text>
+              <Text style={styles.missingHint}>
+                Står du i butikken? Ta bilde av prislappen, så får alle se prisen.
+              </Text>
+              <View style={styles.missingChips}>
+                {missingChains.map((c) => (
+                  <Pressable
+                    key={c}
+                    style={styles.missingChip}
+                    onPress={() => setSubmitChain(c)}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Registrer pris hos ${c}`}
+                  >
+                    <Ionicons name="camera-outline" size={14} color="#E10A0A" />
+                    <Text style={styles.missingChipText}>{c}</Text>
+                  </Pressable>
+                ))}
+              </View>
+            </View>
+          ) : null}
           <Pressable
             style={styles.submitLink}
-            onPress={() => setSubmitOpen(true)}
+            onPress={() => setSubmitChain('')}
             accessibilityRole="button"
             accessibilityLabel={`Registrer pris for ${deal.name}`}
           >
@@ -146,7 +168,13 @@ export function PriceHistoryModal({ deal, onClose }: { deal: MenyProduct; onClos
           )}
         </ScrollView>
       </View>
-      {submitOpen ? <SubmitPriceModal deal={deal} onClose={() => setSubmitOpen(false)} /> : null}
+      {submitChain !== null ? (
+        <SubmitPriceModal
+          deal={deal}
+          chain={submitChain || undefined}
+          onClose={() => setSubmitChain(null)}
+        />
+      ) : null}
     </Modal>
   );
 }
@@ -333,7 +361,34 @@ function PriceChart({
   );
 }
 
+function joinNames(names: string[]) {
+  return names.length < 2
+    ? names.join('')
+    : `${names.slice(0, -1).join(', ')} og ${names[names.length - 1]}`;
+}
+
 const styles = StyleSheet.create({
+  missingBlock: {
+    marginTop: 14,
+    padding: 12,
+    borderRadius: 10,
+    backgroundColor: '#FFF6E5',
+  },
+  missingTitle: { fontSize: 14, fontWeight: '700', color: '#5c4400' },
+  missingHint: { fontSize: 12, color: '#6b5a2e', marginTop: 2 },
+  missingChips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 8 },
+  missingChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: '#E10A0A',
+    backgroundColor: '#fff',
+  },
+  missingChipText: { fontSize: 13, fontWeight: '600', color: '#E10A0A' },
   chartLabel: { fontSize: 12, color: '#888', marginBottom: 6 },
   chartLegend: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 8 },
   chartLegendDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: '#E10A0A' },
@@ -404,4 +459,3 @@ const styles = StyleSheet.create({
   },
   vendorLinkText: { fontSize: 13, color: '#005B99', fontWeight: '600' },
 });
-
