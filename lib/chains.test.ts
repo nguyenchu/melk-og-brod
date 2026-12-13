@@ -10,6 +10,7 @@ import {
   missingChainsFor,
   countChains,
   findChainOption,
+  flyerUrlFor,
   followedOptionsFor,
   isFeaturedChainOption,
   normalizeChainName,
@@ -49,7 +50,8 @@ describe('chain name normalization', () => {
   it('knows every featured alias as a normalized member', () => {
     expect(FEATURED_CHAIN_MEMBERS.has('marked')).toBe(false);
     expect(FEATURED_CHAIN_MEMBERS.has('coop extra')).toBe(true);
-    expect(FEATURED_CHAIN_MEMBERS.has('spar')).toBe(false);
+    expect(FEATURED_CHAIN_MEMBERS.has('spar')).toBe(true);
+    expect(FEATURED_CHAIN_MEMBERS.has('eurospar')).toBe(true);
   });
 });
 
@@ -87,11 +89,11 @@ describe('chain options', () => {
     const options = chainOptionsFor(deals);
     expect(options.slice(FEATURED_CHAIN_FILTERS.length)).toEqual([
       { id: 'Coop Marked', label: 'Coop Marked', chains: ['Coop Marked', 'Marked'], count: 2 },
-      { id: 'Obs', label: 'Obs', chains: ['Obs'], count: 1 },
-      { id: 'Spar', label: 'Spar', chains: ['Spar'], count: 1 },
+      { id: 'Coop Obs', label: 'Coop Obs', chains: ['Coop Obs', 'Obs'], count: 1 },
     ]);
     expect(options.slice(0, FEATURED_CHAIN_FILTERS.length).every(isFeaturedChainOption)).toBe(true);
-    expect(isFeaturedChainOption(option('Spar'))).toBe(false);
+    expect(isFeaturedChainOption(option('SPAR'))).toBe(true);
+    expect(option('SPAR').count).toBe(1);
     expect(isFeaturedChainOption(option('Coop Marked'))).toBe(false);
     expect(DEFAULT_FOLLOWED_CHAINS).not.toContain('Coop Marked');
   });
@@ -101,7 +103,7 @@ describe('followed chains', () => {
   const options = chainOptionsFor(deals);
   it('keeps the option order and matches ids case-insensitively', () => {
     const followed = followedOptionsFor(options, ['spar', 'REMA', 'kiwi']);
-    expect(followed.map((candidate) => candidate.id)).toEqual(['KIWI', 'REMA', 'Spar']);
+    expect(followed.map((candidate) => candidate.id)).toEqual(['KIWI', 'REMA', 'SPAR']);
   });
   it('skips followed chains that have no option right now', () => {
     expect(followedOptionsFor(options, ['Ukjent', 'KIWI']).map((c) => c.id)).toEqual(['KIWI']);
@@ -111,7 +113,7 @@ describe('followed chains', () => {
     expect(all).toEqual({
       id: ALL_CHAINS,
       label: 'Alle mine',
-      chains: ['KIWI', 'Coop Marked', 'Marked', 'Spar'],
+      chains: ['KIWI', 'SPAR', 'Eurospar', 'Coop Marked', 'Marked'],
       count: 5,
     });
     expect(productMatchesChain(deal('Marked'), all)).toBe(true);
@@ -129,7 +131,9 @@ describe('chain option lookup', () => {
   it('finds an option by id or by one of its chains', () => {
     expect(findChainOption(options, 'coop marked')?.id).toBe('Coop Marked');
     expect(findChainOption(options, 'kiwi')?.id).toBe('KIWI');
-    expect(findChainOption(options, 'spar')?.id).toBe('Spar');
+    expect(findChainOption(options, 'spar')?.id).toBe('SPAR');
+    expect(findChainOption(options, 'Eurospar')?.id).toBe('SPAR');
+    expect(findChainOption(options, 'Obs')?.id).toBe('Coop Obs');
     expect(findChainOption(options, 'REMA 1000')?.id).toBe('REMA');
   });
   it('returns undefined for «Alle» and unknown chains', () => {
@@ -161,6 +165,21 @@ describe('missing chains', () => {
     expect(empty.every((o) => o.count === 0)).toBe(true);
     expect(empty.map((o) => o.id)).toContain('Gigaboks');
     expect(unsourced).toContain('Coop Prix');
-    expect(unsourced).toContain('Coop Obs');
+    // Obs har tilbud i testdataene og står derfor ikke i lista uten kilde.
+    expect(unsourced).not.toContain('Coop Obs');
+    expect(unsourced).not.toContain('Eurospar');
+  });
+});
+
+describe('flyer links', () => {
+  it('finds a link for every featured chain', () => {
+    for (const o of chainOptionsFor(null)) expect(flyerUrlFor(o)).toMatch(/^https:\/\//);
+  });
+  it('finds a link by any of the chain names, and none for unknown chains', () => {
+    expect(flyerUrlFor('REMA 1000')).toBe('https://www.rema.no/kampanjer/');
+    expect(flyerUrlFor(option('Extra'))).toBe('https://www.coop.no/extra/tilbud');
+    expect(flyerUrlFor('Eurospar')).toBe(flyerUrlFor('SPAR'));
+    expect(flyerUrlFor('Ukjent')).toBeNull();
+    expect(flyerUrlFor(allFollowedOption(chainOptionsFor(deals)))).toBeNull();
   });
 });

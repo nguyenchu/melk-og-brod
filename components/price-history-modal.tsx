@@ -5,9 +5,12 @@ import { openBrowserAsync } from 'expo-web-browser';
 import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Line, Path, Svg, Circle as SvgCircle, Text as SvgText } from 'react-native-svg';
 import { pricePresentation } from '@/lib/pricing';
+import { OPEN_PRICES_SOURCE_URL } from '@/lib/open-prices';
+import { SubmitPriceModal } from '@/components/submit-price-modal';
 import type { MenyProduct, PricePoint } from '@/lib/types';
 
 export function PriceHistoryModal({ deal, onClose }: { deal: MenyProduct; onClose: () => void }) {
+  const [submitOpen, setSubmitOpen] = useState(false);
   const presentation = pricePresentation({ ...deal, price: deal.current_price });
   const measure = deal.price_measure;
   const scale =
@@ -89,6 +92,9 @@ export function PriceHistoryModal({ deal, onClose }: { deal: MenyProduct; onClos
                     {i === 0 ? '🏆 ' : ''}
                     {s.chain ?? 'Ukjent butikk'}
                   </Text>
+                  {s.seen_at ? (
+                    <Text style={styles.storeSeen}>sett {formatSeenDate(s.seen_at)}</Text>
+                  ) : null}
                   {s.drop_pct != null ? (
                     <Text style={styles.storeDrop}>−{s.drop_pct.toFixed(0)}%</Text>
                   ) : null}
@@ -105,8 +111,27 @@ export function PriceHistoryModal({ deal, onClose }: { deal: MenyProduct; onClos
                   </Text>
                 </View>
               ))}
+              {stores.some((s) => s.seen_at) ? (
+                <Pressable
+                  onPress={() => openBrowserAsync(OPEN_PRICES_SOURCE_URL).catch(() => {})}
+                  accessibilityRole="link"
+                >
+                  <Text style={styles.storeSource}>
+                    Priser merket «sett» er fra Open Food Facts Prices (ODbL).
+                  </Text>
+                </Pressable>
+              ) : null}
             </View>
           ) : null}
+          <Pressable
+            style={styles.submitLink}
+            onPress={() => setSubmitOpen(true)}
+            accessibilityRole="button"
+            accessibilityLabel={`Registrer pris for ${deal.name}`}
+          >
+            <Ionicons name="add-circle-outline" size={16} color="#E10A0A" />
+            <Text style={styles.submitLinkText}>Registrer pris i en butikk</Text>
+          </Pressable>
           {history.length >= 2 ? (
             <>
               {scale !== 1 ? <Text style={styles.unitPrice}>Prishistorikk i kr/kg</Text> : null}
@@ -121,6 +146,7 @@ export function PriceHistoryModal({ deal, onClose }: { deal: MenyProduct; onClos
           )}
         </ScrollView>
       </View>
+      {submitOpen ? <SubmitPriceModal deal={deal} onClose={() => setSubmitOpen(false)} /> : null}
     </Modal>
   );
 }
@@ -353,6 +379,10 @@ const styles = StyleSheet.create({
   storeBlock: { marginTop: 16, gap: 2 },
   storeBlockTitle: { fontSize: 13, fontWeight: '700', color: '#444', marginBottom: 4 },
   storeDrop: { fontSize: 12, fontWeight: '700', color: '#A85C00' },
+  submitLink: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 14, minHeight: 36 },
+  submitLinkText: { fontSize: 14, color: '#E10A0A', fontWeight: '600' },
+  storeSource: { fontSize: 11, color: '#999', marginTop: 8, textDecorationLine: 'underline' },
+  storeSeen: { fontSize: 11, color: '#999' },
   storeName: { flex: 1, fontSize: 14, color: '#222' },
   storePrice: { fontSize: 14, fontWeight: '600', color: '#333', minWidth: 64, textAlign: 'right' },
   storePriceBest: { color: '#0B6B3A', fontWeight: '800' },
@@ -374,3 +404,10 @@ const styles = StyleSheet.create({
   },
   vendorLinkText: { fontSize: 13, color: '#005B99', fontWeight: '600' },
 });
+
+// «3. des.» – dagen en innskannet pris (Open Prices) ble registrert.
+function formatSeenDate(date: string) {
+  const d = new Date(`${date}T12:00:00`);
+  if (Number.isNaN(d.getTime())) return date;
+  return d.toLocaleDateString('nb-NO', { day: 'numeric', month: 'short' });
+}

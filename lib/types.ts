@@ -10,6 +10,9 @@ export type StoreOffer = {
   drop_pct: number | null;
   price_measure?: PriceMeasure | null;
   unit_price?: number | null;
+  // Satt når prisen kommer fra Open Food Facts Prices (innskannet av frivillige):
+  // dagen den ble registrert (ÅÅÅÅ-MM-DD). Mangler for Kassal-priser.
+  seen_at?: string | null;
 };
 
 // Denormalisert produkt fra Supabase (matet av Kassal-syncen, alle kjeder).
@@ -32,6 +35,7 @@ export type MenyProduct = {
   stores: StoreOffer[] | null; // alle kjeder for prissammenligning
   price_measure?: PriceMeasure | null;
   unit_price?: number | null;
+  seen_at?: string | null; // som StoreOffer.seen_at, for overskriftsprisen
   computed_at: string;
   price_history: PricePoint[] | null;
   // Fastpris-multibuy, f.eks. «3 for 100»: kjøp `quantity` for `price` totalt,

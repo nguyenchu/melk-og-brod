@@ -25,10 +25,13 @@ export const FEATURED_CHAIN_FILTERS: { id: string; label: string; chains: string
   { id: 'Bunnpris', label: 'Bunnpris', chains: ['Bunnpris'] },
   { id: 'Gigaboks', label: 'Gigaboks', chains: ['Gigaboks'] },
   { id: 'Coop Mega', label: 'Coop Mega', chains: ['Coop Mega'] },
+  { id: 'SPAR', label: 'SPAR', chains: ['SPAR', 'Eurospar'] },
 ];
 
 const OTHER_CHAIN_FILTERS = [
   { id: 'Coop Marked', label: 'Coop Marked', chains: ['Coop Marked', 'Marked'] },
+  { id: 'Coop Prix', label: 'Coop Prix', chains: ['Coop Prix', 'Prix'] },
+  { id: 'Coop Obs', label: 'Coop Obs', chains: ['Coop Obs', 'Obs'] },
 ];
 const KNOWN_CHAIN_MEMBERS = new Set(
   [...FEATURED_CHAIN_FILTERS, ...OTHER_CHAIN_FILTERS]
@@ -105,11 +108,49 @@ export function chainOptionsFor(deals: ChainedProduct[] | null): ChainOption[] {
 export const CHAINS_WITHOUT_SOURCE = [
   'Coop Prix',
   'Coop Obs',
-  'Eurospar',
+  'Coop Marked',
   'Matkroken',
   'Jacobs',
   'Nærbutikken',
 ];
+
+// Kundeavisen (eller tilbudssiden) til hver kjede, nøklet på normalisert
+// kjedenavn. Gir alle kjedene et sted å gå også når vi mangler prisdata.
+// Nærbutikken har ingen fungerende nettside og står derfor uten lenke.
+const FLYER_URLS: Record<string, `https://${string}`> = {
+  kiwi: 'https://kiwi.no/kundeavis',
+  'rema 1000': 'https://www.rema.no/kampanjer/',
+  meny: 'https://meny.no/varer/tilbud',
+  'coop extra': 'https://www.coop.no/extra/tilbud',
+  extra: 'https://www.coop.no/extra/tilbud',
+  'coop mega': 'https://www.coop.no/coop-mega',
+  'coop prix': 'https://www.coop.no/coop-prix',
+  'coop obs': 'https://www.coop.no/obs',
+  'coop marked': 'https://www.coop.no/coop-marked-matkroken',
+  joker: 'https://joker.no/tilbud',
+  spar: 'https://spar.no/varer',
+  eurospar: 'https://spar.no/varer',
+  bunnpris: 'https://www.bunnpris.no/',
+  gigaboks: 'https://gigaboks.no/',
+  matkroken: 'https://www.matkrokn.no/',
+  jacobs: 'https://meny.no/jacobs',
+  fudi: 'https://fudi.no/',
+};
+
+/** Kundeavis-lenken for en kjede, ut fra id, navn eller et av kjedenavnene. */
+export function flyerUrlFor(
+  chain: string | Pick<ChainOption, 'id' | 'label' | 'chains'>,
+): `https://${string}` | null {
+  // «Alle mine» samler flere kjeder og har derfor ingen egen kundeavis.
+  if (typeof chain !== 'string' && chain.id === ALL_CHAINS) return null;
+  const names =
+    typeof chain === 'string' ? [chain] : [chain.id, chain.label, ...(chain.chains ?? [])];
+  for (const name of names) {
+    const url = FLYER_URLS[normalizeChainName(name)];
+    if (url) return url;
+  }
+  return null;
+}
 
 // Kjedene uten tilbud nå, delt i valgbare (utvalgte med 0 tilbud) og rene
 // navn vi ikke har kilde til. Brukes av «Mangler prisdata»-lista i kjedearket.

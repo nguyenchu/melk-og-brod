@@ -1,4 +1,4 @@
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { Link, useLocalSearchParams, useRouter } from 'expo-router';
 import { selectSuperDeals } from '@/lib/super-deals';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Ionicons } from '@expo/vector-icons';
@@ -24,6 +24,7 @@ import {
   chainOptionsFor,
   missingChainsFor,
   findChainOption,
+  flyerUrlFor,
   followedOptionsFor,
   isFeaturedChainOption,
   productMatchesChain,
@@ -40,7 +41,7 @@ import {
 } from '@/lib/deals';
 import { toggleFavorite, useFavorites } from '@/lib/favorites';
 import { toggleFollowedChain, useFollowedChains } from '@/lib/followed-chains';
-import { getCachedCatalog, hasDataConfig, refreshCatalog } from '@/lib/catalog';
+import { getCachedCatalog, getCatalogComputedAt, hasDataConfig, refreshCatalog } from '@/lib/catalog';
 import { pricePresentation } from '@/lib/pricing';
 import type { MenyProduct } from '@/lib/types';
 
@@ -221,7 +222,9 @@ export default function DealsScreen() {
     load();
   }, [load]);
 
-  const latestComputedAt = deals?.[0]?.computed_at ?? null;
+  // Tidspunktet for Kassal-katalogen, ikke for øverste vare: den kan komme fra
+  // Open Prices-fila, som har sitt eget tidspunkt og ikke viser om katalogen er gammel.
+  const latestComputedAt = getCatalogComputedAt() ?? deals?.[0]?.computed_at ?? null;
   const catalogStale = latestComputedAt ? isCatalogStale(latestComputedAt) : false;
 
   async function onRefresh() {
@@ -359,6 +362,7 @@ export default function DealsScreen() {
                     })}
                   </View>
                 ) : null}
+                <WeeklyFlyerLink chain={followedOptions.length === 1 ? followedOptions[0] : selectedChain} />
               </>
             )}
           </View>
@@ -377,6 +381,21 @@ export default function DealsScreen() {
         />
       )}
     </>
+  );
+}
+
+function WeeklyFlyerLink({ chain }: { chain: ChainOption | string }) {
+  const url = flyerUrlFor(chain);
+  if (!url) return null;
+  const label = typeof chain === 'string' ? chain : chain.label;
+
+  return (
+    <Link href={url} target="_blank" rel="noopener noreferrer" asChild>
+      <Pressable style={styles.flyerLink} accessibilityRole="link" accessibilityLabel={`Se kundeavis for ${label}`}>
+        <Text style={styles.flyerLinkText}>Se kundeavis</Text>
+        <Ionicons name="open-outline" size={14} color="#A60808" />
+      </Pressable>
+    </Link>
   );
 }
 
@@ -404,22 +423,25 @@ function ChainSheet({
         {firstOther ? (
           <Text style={styles.chainSheetSection}>Andre kjeder med tilbud nå</Text>
         ) : null}
-        <Pressable
-          onPress={() => toggleFollowedChain(option.id).catch(() => {})}
-          style={styles.chainSheetRow}
-          accessibilityRole="checkbox"
-          accessibilityState={{ checked: on }}
-        >
-          <Ionicons
-            name={on ? 'checkbox' : 'square-outline'}
-            size={22}
-            color={on ? '#E10A0A' : '#aaa'}
-          />
-          <Text style={styles.chainSheetLabel}>{option.label}</Text>
-          <Text style={styles.chainSheetMeta}>
-            {option.count === 0 ? 'Ingen tilbud nå' : `${option.count} tilbud`}
-          </Text>
-        </Pressable>
+        <View style={styles.chainSheetRow}>
+          <Pressable
+            onPress={() => toggleFollowedChain(option.id).catch(() => {})}
+            style={styles.chainSheetToggle}
+            accessibilityRole="checkbox"
+            accessibilityState={{ checked: on }}
+          >
+            <Ionicons
+              name={on ? 'checkbox' : 'square-outline'}
+              size={22}
+              color={on ? '#E10A0A' : '#aaa'}
+            />
+            <Text style={styles.chainSheetLabel}>{option.label}</Text>
+            <Text style={styles.chainSheetMeta}>
+              {option.count === 0 ? 'Ingen tilbud nå' : `${option.count} tilbud`}
+            </Text>
+          </Pressable>
+          <WeeklyFlyerLink chain={option} />
+        </View>
       </View>
     );
   };
@@ -444,6 +466,7 @@ function ChainSheet({
                   <Ionicons name="square-outline" size={22} color="#ddd" />
                   <Text style={[styles.chainSheetLabel, { color: '#999' }]}>{name}</Text>
                   <Text style={styles.chainSheetMeta}>Ingen data</Text>
+                  <WeeklyFlyerLink chain={name} />
                 </View>
               ))}
             </View>
@@ -961,10 +984,13 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
-    paddingVertical: 11,
+    minHeight: 44,
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: '#eee',
   },
+  chainSheetToggle: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 11 },
+  flyerLink: { alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 5, minHeight: 44 },
+  flyerLinkText: { color: '#A60808', fontSize: 13, fontWeight: '600' },
   chainSheetLabel: { flex: 1, fontSize: 15, color: '#222' },
   chainSheetMeta: { fontSize: 12, color: '#999' },
   chainSheetDone: {

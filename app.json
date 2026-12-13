@@ -48,7 +48,16 @@
       "expo-font",
       "expo-notifications",
       "expo-image",
-      "expo-status-bar"
+      "expo-status-bar",
+      [
+        "expo-image-picker",
+        {
+          "cameraPermission": "Matkupp bruker kameraet til å ta bilde av prislapper du vil registrere.",
+          "photosPermission": "Matkupp bruker bildene dine til å velge et bilde av en prislapp du vil registrere.",
+          "microphonePermission": false
+        }
+      ],
+      "expo-secure-store"
     ],
     "experiments": {
       "typedRoutes": true,

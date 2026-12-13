@@ -48,8 +48,8 @@ it.each([
 ])('falls back to the featured chains for %s in storage', async (_label, raw) => {
   storage.set(KEY, raw);
   const { toggleFollowedChain } = await import('./followed-chains');
-  await toggleFollowedChain('Spar');
-  expect(stored()).toEqual([...DEFAULT_FOLLOWED_CHAINS, 'Spar']);
+  await toggleFollowedChain('Coop Marked');
+  expect(stored()).toEqual([...DEFAULT_FOLLOWED_CHAINS, 'Coop Marked']);
 });
 
 it('keeps an empty list as a real choice', async () => {
