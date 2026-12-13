@@ -1,4 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { isOpenPricesFile, mergeOpenPrices, type OpenPricesFile } from './open-prices';
 import type { MenyProduct } from './types';
 
 // Statisk katalog matet av Kassal-syncen (scripts/kassal-sync → products.json),
@@ -14,6 +15,10 @@ import type { MenyProduct } from './types';
 const DEFAULT_DATA_URL =
   process.env.EXPO_OS === 'web' ? '/products.json' : 'https://nguyenchu.com/matkupp/products.json';
 const DATA_URL = process.env.EXPO_PUBLIC_DATA_URL || DEFAULT_DATA_URL;
+// Open Prices (ODbL) publiseres som en egen fil ved siden av katalogen og
+// flettes inn her, på enheten. Se lib/open-prices.ts.
+const OPEN_PRICES_URL = DATA_URL.replace(/products\.json(?=$|\?)/, 'open-prices.json');
+const OPEN_PRICES_CACHE_KEY = 'open-prices.v1';
 const CACHE_KEY = 'catalog.v5';
 const TTL_MS = 6 * 60 * 60 * 1000; // hent på nytt hvis cachen er eldre enn 6 t
 
@@ -25,6 +30,73 @@ type CachedCatalog = { fetched_at: number; etag?: string | null; payload: Catalo
 let memory: CachedCatalog | null = null;
 let storedRead: Promise<CachedCatalog | null> | null = null;
 let inflight: Promise<MenyProduct[]> | null = null;
+
+type CachedOpenPrices = { fetched_at: number; payload: OpenPricesFile };
+let openMemory: CachedOpenPrices | null = null;
+let openStoredRead: Promise<CachedOpenPrices | null> | null = null;
+// Når vi sist prøvde å hente fila. Hindrer et nytt nettkall per getCatalog
+// når fila mangler (404) eller nettet er nede.
+let openTriedAt = 0;
+// Den flettede lista caches på identiteten til de to kildene, så skjermene får
+// samme liste tilbake når ingenting er endret (som ved 304).
+let mergedCache: { products: MenyProduct[]; open: OpenPricesFile | null; merged: MenyProduct[] } | null =
+  null;
+
+function withOpenPrices(products: MenyProduct[]): MenyProduct[] {
+  const open = openMemory?.payload ?? null;
+  if (mergedCache && mergedCache.products === products && mergedCache.open === open) {
+    return mergedCache.merged;
+  }
+  const merged = mergeOpenPrices(products, open);
+  mergedCache = { products, open, merged };
+  return merged;
+}
+
+async function readOpenPricesCache(): Promise<CachedOpenPrices | null> {
+  try {
+    const raw = await AsyncStorage.getItem(OPEN_PRICES_CACHE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<CachedOpenPrices>;
+    return typeof parsed?.fetched_at === 'number' && isOpenPricesFile(parsed.payload)
+      ? (parsed as CachedOpenPrices)
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+async function readOpenPricesOnce() {
+  if (!openStoredRead) openStoredRead = readOpenPricesCache();
+  const cached = await openStoredRead;
+  if (cached && !openMemory) openMemory = cached;
+  return openMemory;
+}
+
+// Best effort: Open Prices er en tilleggskilde. Mangler fila (404) eller er
+// nettet nede, brukes forrige utgave eller ingenting – katalogen virker uansett.
+async function loadOpenPrices(force: boolean): Promise<void> {
+  const cached = await readOpenPricesOnce();
+  if (!force && cached && Date.now() - cached.fetched_at <= TTL_MS) return;
+  if (!force && Date.now() - openTriedAt <= TTL_MS) return;
+  openTriedAt = Date.now();
+  try {
+    const separator = OPEN_PRICES_URL.includes('?') ? '&' : '?';
+    const res = await fetch(`${OPEN_PRICES_URL}${separator}v=${Date.now()}`, {
+      headers: { Accept: 'application/json' },
+    });
+    if (!res.ok) return;
+    const payload: unknown = await res.json();
+    if (!isOpenPricesFile(payload)) return;
+    openMemory = { fetched_at: Date.now(), payload };
+    try {
+      await AsyncStorage.setItem(OPEN_PRICES_CACHE_KEY, JSON.stringify(openMemory));
+    } catch {
+      // ignorer – vi har dataene i minnet
+    }
+  } catch {
+    // ignorer – behold det vi har
+  }
+}
 
 export function hasDataConfig() {
   return DATA_URL !== null;
@@ -135,11 +207,13 @@ async function loadCatalog(forceNetwork: boolean): Promise<MenyProduct[]> {
 
 /** Hele katalogen (cache-først, nett ved utløpt TTL). Deles i minnet for økta. */
 export async function getCatalog(): Promise<MenyProduct[]> {
-  if (memory) return memory.payload.products;
+  if (memory && (openMemory || openTriedAt)) return withOpenPrices(memory.payload.products);
   if (!inflight)
-    inflight = loadCatalog(false).finally(() => {
-      inflight = null;
-    });
+    inflight = Promise.all([loadCatalog(false), loadOpenPrices(false)])
+      .then(([products]) => withOpenPrices(products))
+      .finally(() => {
+        inflight = null;
+      });
   return inflight;
 }
 
@@ -153,7 +227,8 @@ export async function getCachedCatalog(): Promise<MenyProduct[] | null> {
     // Har en henting fra nettet blitt ferdig mens vi leste, vinner den.
     if (cached && !memory) adopt(cached);
   }
-  return memory?.payload.products ?? null;
+  await readOpenPricesOnce();
+  return memory ? withOpenPrices(memory.payload.products) : null;
 }
 
 /**
@@ -161,8 +236,10 @@ export async function getCachedCatalog(): Promise<MenyProduct[] | null> {
  * Uendret katalog gir 304 og samme liste tilbake.
  */
 export async function refreshCatalog(): Promise<MenyProduct[]> {
-  inflight = loadCatalog(true).finally(() => {
-    inflight = null;
-  });
+  inflight = Promise.all([loadCatalog(true), loadOpenPrices(true)])
+    .then(([products]) => withOpenPrices(products))
+    .finally(() => {
+      inflight = null;
+    });
   return inflight;
 }
