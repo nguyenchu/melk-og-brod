@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isOpenPricesFile, mergeOpenPrices, type OpenPricesFile, type OpenPricesProduct } from './open-prices';
+import { formatSeenDate, isOpenPricesFile, mergeOpenPrices, type OpenPricesFile, type OpenPricesProduct } from './open-prices';
 import type { MenyProduct } from './types';
 
 const kassalRow = (over: Partial<MenyProduct> = {}): MenyProduct => ({
@@ -113,5 +113,14 @@ describe('isOpenPricesFile', () => {
     expect(isOpenPricesFile(file([]))).toBe(true);
     expect(isOpenPricesFile({ products: 'x' })).toBe(false);
     expect(isOpenPricesFile(null)).toBe(false);
+  });
+});
+
+describe('formatSeenDate', () => {
+  it('viser dag og måned', () => {
+    expect(formatSeenDate('2026-12-03')).toMatch(/3\.?\s*des/);
+  });
+  it('returnerer teksten uendret når datoen er ugyldig', () => {
+    expect(formatSeenDate('ukjent')).toBe('ukjent');
   });
 });

@@ -5,7 +5,7 @@ import { openBrowserAsync } from 'expo-web-browser';
 import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Line, Path, Svg, Circle as SvgCircle, Text as SvgText } from 'react-native-svg';
 import { pricePresentation } from '@/lib/pricing';
-import { OPEN_PRICES_SOURCE_URL } from '@/lib/open-prices';
+import { OPEN_PRICES_SOURCE_URL, formatSeenDate } from '@/lib/open-prices';
 import { SubmitPriceModal } from '@/components/submit-price-modal';
 import type { MenyProduct, PricePoint } from '@/lib/types';
 
@@ -405,9 +405,3 @@ const styles = StyleSheet.create({
   vendorLinkText: { fontSize: 13, color: '#005B99', fontWeight: '600' },
 });
 
-// «3. des.» – dagen en innskannet pris (Open Prices) ble registrert.
-function formatSeenDate(date: string) {
-  const d = new Date(`${date}T12:00:00`);
-  if (Number.isNaN(d.getTime())) return date;
-  return d.toLocaleDateString('nb-NO', { day: 'numeric', month: 'short' });
-}
