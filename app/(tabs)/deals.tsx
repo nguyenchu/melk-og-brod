@@ -24,6 +24,7 @@ import {
   chainOptionsFor,
   missingChainsFor,
   findChainOption,
+  flyerUrlFor,
   followedOptionsFor,
   isFeaturedChainOption,
   productMatchesChain,
@@ -381,19 +382,14 @@ export default function DealsScreen() {
   );
 }
 
-const WEEKLY_FLYER_URLS: Readonly<Partial<Record<string, `https://${string}`>>> = {
-  Extra: 'https://www.coop.no/extra/tilbud',
-  REMA: 'https://www.rema.no/kampanjer/',
-  KIWI: 'https://kiwi.no/',
-};
-
-function WeeklyFlyerLink({ chain }: { chain: ChainOption }) {
-  const url = WEEKLY_FLYER_URLS[chain.id];
+function WeeklyFlyerLink({ chain }: { chain: ChainOption | string }) {
+  const url = flyerUrlFor(chain);
   if (!url) return null;
+  const label = typeof chain === 'string' ? chain : chain.label;
 
   return (
     <Link href={url} target="_blank" rel="noopener noreferrer" asChild>
-      <Pressable style={styles.flyerLink} accessibilityRole="link" accessibilityLabel={`Se kundeavis for ${chain.label}`}>
+      <Pressable style={styles.flyerLink} accessibilityRole="link" accessibilityLabel={`Se kundeavis for ${label}`}>
         <Text style={styles.flyerLinkText}>Se kundeavis</Text>
         <Ionicons name="open-outline" size={14} color="#A60808" />
       </Pressable>
@@ -468,6 +464,7 @@ function ChainSheet({
                   <Ionicons name="square-outline" size={22} color="#ddd" />
                   <Text style={[styles.chainSheetLabel, { color: '#999' }]}>{name}</Text>
                   <Text style={styles.chainSheetMeta}>Ingen data</Text>
+                  <WeeklyFlyerLink chain={name} />
                 </View>
               ))}
             </View>
