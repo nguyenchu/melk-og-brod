@@ -45,7 +45,9 @@ const MAX_PRICE_AGE_DAYS = Number(process.env.MAX_PRICE_AGE_DAYS ?? 10);
 // samme lisens, så den skrives til en EGEN fil (open-prices.json) og blandes
 // aldri med Kassal-dataene her. Appen fletter de to filene på enheten.
 const OPEN_PRICES = process.env.OPEN_PRICES !== '0';
-const OPEN_PRICES_DAYS = Number(process.env.OPEN_PRICES_DAYS ?? 30);
+// 90 dager gir om lag tre ganger så mange varer som 30. Appen viser datoen
+// prisen ble sett, så eldre hyllepriser ikke ser ut som dagens tilbud.
+const OPEN_PRICES_DAYS = Number(process.env.OPEN_PRICES_DAYS ?? 90);
 const OPEN_PRICES_OFFER_DAYS = Number(process.env.OPEN_PRICES_OFFER_DAYS ?? 7);
 const HISTORY_KEEP = 20; // maks antall dager med historikk vi lagrer (holder JSON-fila liten)
 
