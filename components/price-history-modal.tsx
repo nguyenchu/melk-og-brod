@@ -6,9 +6,11 @@ import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-nati
 import { Line, Path, Svg, Circle as SvgCircle, Text as SvgText } from 'react-native-svg';
 import { pricePresentation } from '@/lib/pricing';
 import { OPEN_PRICES_SOURCE_URL } from '@/lib/open-prices';
+import { SubmitPriceModal } from '@/components/submit-price-modal';
 import type { MenyProduct, PricePoint } from '@/lib/types';
 
 export function PriceHistoryModal({ deal, onClose }: { deal: MenyProduct; onClose: () => void }) {
+  const [submitOpen, setSubmitOpen] = useState(false);
   const presentation = pricePresentation({ ...deal, price: deal.current_price });
   const measure = deal.price_measure;
   const scale =
@@ -121,6 +123,15 @@ export function PriceHistoryModal({ deal, onClose }: { deal: MenyProduct; onClos
               ) : null}
             </View>
           ) : null}
+          <Pressable
+            style={styles.submitLink}
+            onPress={() => setSubmitOpen(true)}
+            accessibilityRole="button"
+            accessibilityLabel={`Registrer pris for ${deal.name}`}
+          >
+            <Ionicons name="add-circle-outline" size={16} color="#E10A0A" />
+            <Text style={styles.submitLinkText}>Registrer pris i en butikk</Text>
+          </Pressable>
           {history.length >= 2 ? (
             <>
               {scale !== 1 ? <Text style={styles.unitPrice}>Prishistorikk i kr/kg</Text> : null}
@@ -135,6 +146,7 @@ export function PriceHistoryModal({ deal, onClose }: { deal: MenyProduct; onClos
           )}
         </ScrollView>
       </View>
+      {submitOpen ? <SubmitPriceModal deal={deal} onClose={() => setSubmitOpen(false)} /> : null}
     </Modal>
   );
 }
@@ -367,6 +379,8 @@ const styles = StyleSheet.create({
   storeBlock: { marginTop: 16, gap: 2 },
   storeBlockTitle: { fontSize: 13, fontWeight: '700', color: '#444', marginBottom: 4 },
   storeDrop: { fontSize: 12, fontWeight: '700', color: '#A85C00' },
+  submitLink: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 14, minHeight: 36 },
+  submitLinkText: { fontSize: 14, color: '#E10A0A', fontWeight: '600' },
   storeSource: { fontSize: 11, color: '#999', marginTop: 8, textDecorationLine: 'underline' },
   storeSeen: { fontSize: 11, color: '#999' },
   storeName: { flex: 1, fontSize: 14, color: '#222' },
