@@ -21,6 +21,7 @@ import { measureFromMetadata, type PriceMeasure } from '../../lib/price-measure.
 import { searchProducts, type KassalPricePoint, type KassalSearchProduct } from './kassal.js';
 import { SEED_TERMS } from './seeds.js';
 import { compactHistory } from './history.js';
+import { dropAgainstMedian } from './median.js';
 import { buildOpenPricesFile, fetchNorwegianPrices } from './openprices.js';
 
 const OUT_DIR = process.env.OUT_DIR ?? './out'; // hvor products.json skrives
@@ -97,13 +98,6 @@ function num(v: unknown): number | null {
   if (v == null) return null;
   const n = typeof v === 'string' ? parseFloat(v.replace(',', '.')) : (v as number);
   return Number.isFinite(n) ? n : null;
-}
-
-function median(values: number[]): number | null {
-  if (values.length === 0) return null;
-  const sorted = [...values].sort((a, b) => a - b);
-  const mid = Math.floor(sorted.length / 2);
-  return sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
 }
 
 function historyPoints(
@@ -207,12 +201,12 @@ function buildRow(ean: string, rows: KassalSearchProduct[]): Row | null {
     // ser ut som "tilbud" bare fordi dyrere kjeder drar en felles median opp.
     const ownPrices = historyPoints(r.price_history, sinceMs).map((p) => p.price);
     ownPrices.push(price);
-    const med = ownPrices.length >= MIN_POINTS ? median(ownPrices) : null;
-    let drop: number | null = null;
-    if (med && med > price) {
-      const pct = round2(((med - price) / med) * 100);
-      if (pct < MAX_DROP_PCT) drop = pct;
-    }
+    const { median: med, dropPct: drop } = dropAgainstMedian(
+      ownPrices,
+      price,
+      MIN_POINTS,
+      MAX_DROP_PCT,
+    );
 
     byStore.set(code, {
       offer: {
@@ -222,7 +216,7 @@ function buildRow(ean: string, rows: KassalSearchProduct[]): Row | null {
         price_measure: measureFromMetadata(r),
         unit_price: num(r.current_unit_price),
         url: r.url ?? null,
-        median: med != null ? round2(med) : null,
+        median: med,
         drop_pct: drop,
       },
       row: r,
@@ -325,7 +319,9 @@ async function writeOpenPrices() {
     for (const p of file.products)
       for (const o of p.offers) perChain.set(o.chain, (perChain.get(o.chain) ?? 0) + 1);
     console.log(
-      `[sync] Open Prices siden ${since}: ${prices.length} priser, ${file.products.length} varer (${[...perChain]
+      `[sync] Open Prices siden ${since}: ${prices.length} priser, ${file.products.length} varer (${[
+        ...perChain,
+      ]
         .sort((a, b) => b[1] - a[1])
         .map(([c, n]) => `${c} ${n}`)
         .join(', ')})`,
@@ -334,7 +330,9 @@ async function writeOpenPrices() {
     const dir = resolve(OUT_DIR);
     mkdirSync(dir, { recursive: true });
     writeFileSync(resolve(dir, 'open-prices.json'), JSON.stringify(file));
-    console.log(`[sync] skrev ${file.products.length} varer til ${resolve(dir, 'open-prices.json')}`);
+    console.log(
+      `[sync] skrev ${file.products.length} varer til ${resolve(dir, 'open-prices.json')}`,
+    );
   } catch (e) {
     // Open Prices er en tilleggskilde: feiler den, publiseres Kassal-katalogen
     // som vanlig, og appen beholder forrige open-prices.json.
