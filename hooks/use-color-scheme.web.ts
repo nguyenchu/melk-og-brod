@@ -11,7 +11,8 @@ export function useColorScheme() {
     setHasHydrated(true);
   }, []);
 
-  const colorScheme = useRNColorScheme();
+  const scheme = useRNColorScheme();
+  const colorScheme = scheme === 'light' || scheme === 'dark' ? scheme : null;
 
   if (hasHydrated) {
     return colorScheme;

@@ -512,12 +512,12 @@ function SearchResults({
       ListHeaderComponent={
         searchMode === 'deals' ? (
           <Text style={styles.searchHint}>Viser bare varer med aktiv kampanje eller prisfall</Text>
-        ) : null
+        ) : undefined
       }
       ListEmptyComponent={
         searching ? (
           <ActivityIndicator style={{ marginTop: 24 }} />
-        ) : query.trim().length < 2 ? null : (
+        ) : query.trim().length < 2 ? undefined : (
           <View style={{ gap: 8 }}>
             <Text style={styles.empty}>
               Ingen treff i appen ennå — varen kan likevel finnes i butikkene.
@@ -527,7 +527,7 @@ function SearchResults({
         )
       }
       renderItem={renderItem}
-      ListFooterComponent={results.length > 0 ? manualAddCard : null}
+      ListFooterComponent={results.length > 0 ? manualAddCard : undefined}
     />
   );
 }
