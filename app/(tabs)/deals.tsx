@@ -33,6 +33,7 @@ import {
 import { addToCart, removeFromCart, updateQuantity, useCart } from '@/lib/cart';
 import { PriceHistoryModal } from '@/components/price-history-modal';
 import { getCampaignKind, isLikelyCampaignText } from '@/lib/campaigns';
+import { formatSeenDate } from '@/lib/open-prices';
 import {
   loadCachedDeals,
   matchesDealSearch,
@@ -723,6 +724,9 @@ const DealRow = memo(function DealRow({
               <CampaignBadge text={item.campaign_text!} />
             ) : null}
             {unitPriceLabel ? <Text style={styles.unitPrice}>{unitPriceLabel}</Text> : null}
+            {item.seen_at ? (
+              <Text style={styles.seenAt}>Sett i butikk {formatSeenDate(item.seen_at)}</Text>
+            ) : null}
           </>
         )}
         {approximate && !presentation.loose ? (
@@ -913,6 +917,7 @@ const styles = StyleSheet.create({
   },
   approximate: { fontSize: 12, color: '#8b6b34', marginTop: 3 },
   unitPrice: { fontSize: 12, color: '#666', marginTop: 1 },
+  seenAt: { fontSize: 11, color: '#8a6d00', marginTop: 2 },
   right: { alignItems: 'center', gap: 6, minWidth: 84 },
   chainPill: {
     alignSelf: 'flex-start',

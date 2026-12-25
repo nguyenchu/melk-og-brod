@@ -3,14 +3,54 @@
 Finn **ekte** dagligvaretilbud på tvers av alle norske kjeder — med en lokketilbud-detektor
 basert på prishistorikk fra [Kassal.app](https://kassal.app). Expo (Android + iOS + web).
 
-## Slik henger det sammen
-- **Datakilde:** Kassal.app gir pris + prishistorikk per butikk for alle kjeder (Kiwi, Meny,
-  Coop, SPAR, Oda, Joker, Bunnpris …). Ett søk dekker samme vare i alle kjeder.
-- **Sync-jobb** ([scripts/kassal-sync](scripts/kassal-sync)): henter Kassal nattlig, regner ut
-  ekte prisfall (nåpris under butikkens **egen** 90-dagers median), og skriver én statisk
-  `products.json` med pris i alle butikker per vare.
-- **App:** henter `products.json` (env `EXPO_PUBLIC_DATA_URL`), cacher den lokalt, og
-  rangerer/søker/filtrerer klient-side. Ingen database, og API-tokenet er aldri i app-bundelen.
+## Problemet
+«Tilbud» i norske dagligvarebutikker er ofte bare normalpris med en rød lapp. Matkupp sjekker
+påstanden mot prishistorikken: et tilbud regnes først som **ekte** når prisen i dag er klart lavere
+enn det butikken vanligvis tar. I tillegg får du prisen på samme vare i alle kjeder på ett sted,
+så du ser hvem som er billigst akkurat nå.
+
+## Slik fungerer 90-dagers-medianen
+For hver vare og hver butikk gjør syncen dette (`scripts/kassal-sync/sync.ts`):
+
+1. Henter prishistorikken til butikken for de siste **90 dagene** (`WINDOW_DAYS`) og legger til
+   dagens pris.
+2. Regner ut **medianen** av disse prisene — butikkens egen «normalpris». Median i stedet for
+   snitt, fordi noen få tilbudsdager ikke skal dra normalprisen ned.
+3. Har butikken under 4 prispunkter (`MIN_POINTS`), stoler vi ikke på medianen og viser
+   ingen prisfall.
+4. Prisfall = `(median − nåpris) / median`. Fall på 85 % eller mer (`MAX_DROP_PCT`) kuttes, siden de
+   nesten alltid er feil i kilden (f.eks. pris per kg mot pris per stk).
+5. Medianen er **per butikk**, aldri felles for alle kjeder. Ellers ville en billigkjede alltid
+   se ut som «tilbud» fordi dyrere kjeder drar en felles median opp.
+
+Appen regner en vare som aktivt tilbud fra 5 % ekte prisfall (`ACTIVE_DEAL_DROP_PCT` i `lib/deals.ts`). Priser Kassal ikke har oppdatert på
+over 10 dager (`MAX_PRICE_AGE_DAYS`) droppes, fordi kjeden trolig ikke fører varen lenger.
+
+## Arkitektur
+```
+Kassal.app ──┐
+             ├─► nattlig sync-jobb (Node/tsx) ─► products.json ─► statisk web-rot ─► Expo-app
+Open Prices ─┘      regner ut 90-dagers-median    open-prices.json                   (Android/iOS/web)
+```
+- **Pipeline** ([scripts/kassal-sync](scripts/kassal-sync)): kjører nattlig, henter priser fra
+  [Kassal.app](https://kassal.app) og [Open Prices](https://prices.openfoodfacts.org), og skriver
+  statiske JSON-filer. Open Prices-data (ODbL-lisens) holdes i en egen fil og flettes først på enheten.
+- **App** (Expo + expo-router, TypeScript): henter JSON-filene, cacher dem lokalt, og søker,
+  rangerer og filtrerer på enheten. Ingen database, og API-tokenet ligger aldri i app-bundelen.
+- **Varsler** (`scripts/super-deal-push.mts`, `deploy/`): en egen tjeneste sjekker katalogen
+  hvert kvarter og sender push om kjempetilbud.
+
+## Teknologi
+Expo 54 / React Native 0.81 · expo-router · TypeScript · Vitest · ESLint · GitHub Actions (CI på
+Linux og Windows) · systemd + nginx for sync og push.
+
+## Tester
+```bash
+npm install
+npm test          # Vitest: prislogikk, tilbudsdeteksjon, handlekurv, sync-hjelpere
+npx tsc --noEmit  # typesjekk
+npm run lint
+```
 
 ## Kjør syncen
 ```bash
@@ -30,7 +70,8 @@ rett til web-roten, så slipper du opplasting:
 `.github/workflows/kassal-sync.yml` finnes også, men kjører **kun manuelt** (workflow_dispatch)
 for å unngå daglig Actions-forbruk.
 
-## Kjør appen
+## Kjør lokalt
+Kjør først syncen under for å få en `products.json`, eller pek appen mot en eksisterende.
 ```bash
 npm install
 EXPO_PUBLIC_DATA_URL=https://din-server/products.json npx expo start

@@ -31,6 +31,7 @@ import {
   saveSession,
   useOpenPricesSession,
 } from '@/lib/open-prices-account';
+import { storeBelongsToChain } from '@/lib/chains';
 import type { MenyProduct } from '@/lib/types';
 
 const isWeb = process.env.EXPO_OS === 'web';
@@ -42,7 +43,16 @@ function messageOf(e: unknown) {
 }
 
 /** Registrer en pris i Open Food Facts Prices: butikk, pris og bilde av prislappen. */
-export function SubmitPriceModal({ deal, onClose }: { deal: MenyProduct; onClose: () => void }) {
+export function SubmitPriceModal({
+  deal,
+  chain,
+  onClose,
+}: {
+  deal: MenyProduct;
+  /** Kjeden brukeren ble bedt om å registrere pris hos. Fyller butikksøket. */
+  chain?: string;
+  onClose: () => void;
+}) {
   const session = useOpenPricesSession();
 
   const [username, setUsername] = useState('');
@@ -50,7 +60,7 @@ export function SubmitPriceModal({ deal, onClose }: { deal: MenyProduct; onClose
   const [loggingIn, setLoggingIn] = useState(false);
 
   const [store, setStore] = useState<Store | null>(null);
-  const [query, setQuery] = useState('');
+  const [query, setQuery] = useState(chain ?? '');
   const [results, setResults] = useState<Store[] | null>(null);
   const [searching, setSearching] = useState(false);
 
@@ -64,8 +74,12 @@ export function SubmitPriceModal({ deal, onClose }: { deal: MenyProduct; onClose
   const [done, setDone] = useState(false);
 
   useEffect(() => {
-    getLastStore().then((s) => s && setStore((current) => current ?? s));
-  }, []);
+    getLastStore().then((s) => {
+      // Siste butikk gjelder bare hvis den hører til kjeden vi spør om.
+      if (!s || (chain && !storeBelongsToChain(s.name, chain))) return;
+      setStore((current) => current ?? s);
+    });
+  }, [chain]);
 
   const eanOk = isValidEan(deal.ean);
 
@@ -142,7 +156,13 @@ export function SubmitPriceModal({ deal, onClose }: { deal: MenyProduct; onClose
     setSubmitting(true);
     setError(null);
     try {
-      await submitPrice(session.token, { ean: deal.ean, price, regularPrice, store, file: photo.file });
+      await submitPrice(session.token, {
+        ean: deal.ean,
+        price,
+        regularPrice,
+        store,
+        file: photo.file,
+      });
       await saveLastStore(store);
       setDone(true);
     } catch (e) {
@@ -236,7 +256,9 @@ export function SubmitPriceModal({ deal, onClose }: { deal: MenyProduct; onClose
                 <View style={styles.storeRow}>
                   <View style={{ flex: 1 }}>
                     <Text style={styles.storeName}>{store.name}</Text>
-                    {store.address ? <Text style={styles.storeAddress}>{store.address}</Text> : null}
+                    {store.address ? (
+                      <Text style={styles.storeAddress}>{store.address}</Text>
+                    ) : null}
                   </View>
                   <Pressable
                     onPress={() => {
@@ -330,11 +352,19 @@ export function SubmitPriceModal({ deal, onClose }: { deal: MenyProduct; onClose
                 <Image source={photo.uri} style={styles.photo} contentFit="contain" />
               ) : null}
               <View style={styles.photoButtons}>
-                <Pressable style={styles.secondary} onPress={() => pick(true)} accessibilityRole="button">
+                <Pressable
+                  style={styles.secondary}
+                  onPress={() => pick(true)}
+                  accessibilityRole="button"
+                >
                   <Ionicons name="camera-outline" size={18} color="#E10A0A" />
                   <Text style={styles.secondaryText}>{photo ? 'Ta nytt' : 'Ta bilde'}</Text>
                 </Pressable>
-                <Pressable style={styles.secondary} onPress={() => pick(false)} accessibilityRole="button">
+                <Pressable
+                  style={styles.secondary}
+                  onPress={() => pick(false)}
+                  accessibilityRole="button"
+                >
                   <Ionicons name="images-outline" size={18} color="#E10A0A" />
                   <Text style={styles.secondaryText}>Velg bilde</Text>
                 </Pressable>

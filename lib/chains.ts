@@ -35,7 +35,8 @@ const OTHER_CHAIN_FILTERS = [
 ];
 const KNOWN_CHAIN_MEMBERS = new Set(
   [...FEATURED_CHAIN_FILTERS, ...OTHER_CHAIN_FILTERS]
-    .flatMap((option) => option.chains).map(normalizeChainName),
+    .flatMap((option) => option.chains)
+    .map(normalizeChainName),
 );
 
 export const FEATURED_CHAIN_MEMBERS = new Set(
@@ -155,13 +156,9 @@ export function flyerUrlFor(
 // Kjedene uten tilbud nå, delt i valgbare (utvalgte med 0 tilbud) og rene
 // navn vi ikke har kilde til. Brukes av «Mangler prisdata»-lista i kjedearket.
 export function missingChainsFor(options: ChainOption[]) {
-  const known = new Set(
-    options.flatMap((o) => o.chains ?? [o.id]).map(normalizeChainName),
-  );
+  const known = new Set(options.flatMap((o) => o.chains ?? [o.id]).map(normalizeChainName));
   const empty = options.filter((o) => o.count === 0);
-  const unsourced = CHAINS_WITHOUT_SOURCE.filter(
-    (name) => !known.has(normalizeChainName(name)),
-  );
+  const unsourced = CHAINS_WITHOUT_SOURCE.filter((name) => !known.has(normalizeChainName(name)));
   return { empty, unsourced };
 }
 
@@ -199,4 +196,31 @@ export function productMatchesChain(product: ChainedProduct, option: ChainOption
   if (!product.chain) return false;
   const selectedChains = new Set(option.chains.map(normalizeChainName));
   return selectedChains.has(normalizeChainName(product.chain));
+}
+
+// Store kjeder vi ikke får priser fra Kassal for. Prismodalen ber brukeren
+// registrere prisen når en vare mangler pris hos en av dem.
+export const PRICE_WANTED_CHAINS: { label: string; chains: string[] }[] = [
+  { label: 'REMA 1000', chains: ['REMA 1000'] },
+  { label: 'KIWI', chains: ['KIWI'] },
+  { label: 'Coop Extra', chains: ['Extra', 'Coop Extra'] },
+];
+
+export function chainsMissingPrice(
+  stores: readonly { chain?: string | null; price?: number | null }[],
+): string[] {
+  const priced = new Set(
+    stores.filter((s) => s.price != null && s.chain).map((s) => normalizeChainName(s.chain!)),
+  );
+  return PRICE_WANTED_CHAINS.filter(
+    (c) => !c.chains.some((name) => priced.has(normalizeChainName(name))),
+  ).map((c) => c.label);
+}
+
+// «Rema 1000 Kokstad» hører til kjeden «REMA 1000».
+export function storeBelongsToChain(storeName: string, chainLabel: string): boolean {
+  const option = PRICE_WANTED_CHAINS.find((c) => c.label === chainLabel);
+  const names = option ? option.chains : [chainLabel];
+  const store = normalizeChainName(storeName);
+  return names.some((n) => store.startsWith(normalizeChainName(n)));
 }

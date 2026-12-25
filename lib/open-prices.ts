@@ -174,3 +174,10 @@ export function mergeOpenPrices(
   }
   return merged;
 }
+
+// «3. des.» – dagen en pris fra Open Prices ble sett i butikk.
+export function formatSeenDate(date: string): string {
+  const d = new Date(`${date}T12:00:00`);
+  if (Number.isNaN(d.getTime())) return date;
+  return d.toLocaleDateString('nb-NO', { day: 'numeric', month: 'short' });
+}
