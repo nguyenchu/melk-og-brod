@@ -57,7 +57,8 @@
           "microphonePermission": false
         }
       ],
-      "expo-secure-store"
+      "expo-secure-store",
+      "./plugins/with-optional-camera"
     ],
     "experiments": {
       "typedRoutes": true,
